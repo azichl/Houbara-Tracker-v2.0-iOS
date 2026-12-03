@@ -21,6 +21,8 @@ class DashboardViewModel: ObservableObject {
     
     private var ingestListener: ListenerRegistration?
     private var dataUpdateObserver: Any?
+    private var lastAutoReloadAt: Date? = nil
+    private var initialIngestSeen: Bool = false
     
     deinit {
         ingestListener?.remove()
@@ -194,13 +196,22 @@ class DashboardViewModel: ObservableObject {
     func subscribeToUpdates() {
         // 1. Listen to Firestore system_status/ingestion changes (across all devices & web app)
         ingestListener?.remove()
+        initialIngestSeen = false
         ingestListener = FirestoreService.shared.db.collection("system_status").document("ingestion").addSnapshotListener { [weak self] snapshot, _ in
             guard let self = self, let snapshot = snapshot, snapshot.exists,
                   let data = snapshot.data(), let timeStr = data["last_ingest_time"] as? String,
                   let date = DateFormatters.parseDate(timeStr) else { return }
             Task { @MainActor in
-                print("[DashboardViewModel] Firestore ingest update detected: \(timeStr), reloading dashboard...")
                 self.lastIngestTime = date
+                if !self.initialIngestSeen {
+                    self.initialIngestSeen = true
+                    return // Initial snapshot already served by loadData()
+                }
+                if let last = self.lastAutoReloadAt, Date().timeIntervalSince(last) < 60 {
+                    return
+                }
+                self.lastAutoReloadAt = Date()
+                print("[DashboardViewModel] Firestore ingest update detected: \(timeStr), reloading dashboard...")
                 await self.loadData(forceRefresh: true)
             }
         }

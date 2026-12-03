@@ -200,6 +200,8 @@ class MapViewModel: ObservableObject {
     private var positionsListener: ListenerRegistration?
     private var ingestListener: ListenerRegistration?
     private var dataUpdateObserver: Any?
+    private var initialIngestSeen: Bool = false
+    private var lastAutoReloadAt: Date? = nil
     
     deinit {
         positionsListener?.remove()
@@ -365,11 +367,20 @@ class MapViewModel: ObservableObject {
         // 1. Live positions listener
         subscribeToPositions(visibilityFilter: visibilityFilter)
         
-        // 2. Firestore system_status/ingestion listener (auto-refresh across all devices & web app)
+        // 2. Firestore system_status/ingestion listener (skip initial snapshot & throttle auto-reloads)
         ingestListener?.remove()
+        initialIngestSeen = false
         ingestListener = FirestoreService.shared.db.collection("system_status").document("ingestion").addSnapshotListener { [weak self] snapshot, _ in
             guard let self = self, let snapshot = snapshot, snapshot.exists else { return }
             Task { @MainActor in
+                if !self.initialIngestSeen {
+                    self.initialIngestSeen = true
+                    return
+                }
+                if let last = self.lastAutoReloadAt, Date().timeIntervalSince(last) < 60 {
+                    return
+                }
+                self.lastAutoReloadAt = Date()
                 print("[MapViewModel] Firestore ingest update detected, reloading live map...")
                 await self.loadData(forceRefresh: true, visibilityFilter: visibilityFilter)
             }
