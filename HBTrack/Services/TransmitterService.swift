@@ -267,7 +267,7 @@ class TransmitterService {
                 let knownGpsDate = !rawDataStr.isEmpty ? ArgosAPIService.knownRawLocationDates[rawDataStr] : nil
                 
                 let rawLocType = (d["locationType"] as? String)?.uppercased() ?? ""
-                let rawLc = (d["lc"] as? String)?.uppercased() ?? ""
+                let rawLc = (d["lc"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
                 let isGps = rawLocType.contains("GPS") || (rawLocType.isEmpty && (rawLc.isEmpty || rawLc == "GPS"))
                 
                 // Prioritize actual GPS Location Date over satellite message reception date
@@ -309,7 +309,6 @@ class TransmitterService {
                 if seenKeys.contains(dedupeKey) { return }
                 seenKeys.insert(dedupeKey)
                 
-                let rawLc = (d["lc"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
                 let rawType = (d["locationType"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
                 let sat = ((d["satellite"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
                 
